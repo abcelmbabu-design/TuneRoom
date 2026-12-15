@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101018">
+<title>TuneRoom</title>
+<style>
+:root{--bg:#090909;--panel:#181818;--panel2:#242424;--text:#ffffff;--muted:#b3b3b3;--accent:#1ed760;--green:#1ed760;--line:#303030}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top,#173522 0,#090909 48%);color:var(--text);font:16px system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+header{padding:22px 18px 12px;max-width:850px;margin:auto}h1{margin:0;font-size:2rem;letter-spacing:-1px}h1 span{color:var(--accent)}.tag{color:var(--muted);margin-top:5px}
+main{max-width:850px;margin:auto;padding:12px 16px 40px}.card{background:rgba(27,27,41,.96);border:1px solid var(--line);border-radius:18px;padding:18px;margin:12px 0;box-shadow:0 12px 35px #0002}
+h2{font-size:1.1rem;margin:0 0 12px}label{display:block;color:var(--muted);font-size:.9rem;margin:10px 0 6px}input,button{font:inherit;border-radius:11px;padding:12px;border:1px solid var(--line)}input{width:100%;background:#121212;color:var(--text)}button{cursor:pointer;background:var(--accent);color:#111020;font-weight:750;border:0}button.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--line)}button:disabled{opacity:.5;cursor:not-allowed}.row{display:flex;gap:9px;align-items:center}.row>*{min-width:0}.row input{flex:1}.small{font-size:.88rem;color:var(--muted)}.hidden{display:none!important}.roomcode{font-size:1.5rem;letter-spacing:4px;font-weight:850;color:var(--green)}.status{padding:10px 12px;border-radius:10px;background:#101010;color:var(--muted);font-size:.9rem}.pill{display:inline-block;padding:4px 9px;border-radius:99px;background:#183b26;color:#c8f7d8;font-size:.8rem}.players{display:flex;flex-wrap:wrap;gap:7px}.player{background:#242424;padding:7px 10px;border-radius:10px;font-size:.9rem}.spotify{width:100%;height:152px;border:0;border-radius:12px;margin-top:10px}.gamebox{background:#101010;border:1px solid var(--line);padding:14px;border-radius:14px}.big{font-size:2rem;font-weight:850;letter-spacing:2px}.footer{text-align:center;color:#8e8ea7;font-size:.8rem;padding:16px}.error{color:#ffaaa9}.success{color:#7ff0b0}
+@media(min-width:650px){.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.grid .card{margin:0}}
+</style>
+<!-- Firebase compat SDKs. Add your Firebase project config in the script below. -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+</head>
+<body>
+<header><h1>🎧 Tune<span>Room</span></h1><div class="tag">Make a room. Invite your people. Share the vibe.</div></header>
+<main>
+<section id="setup" class="card">
+<h2>Get started</h2>
+<label for="nickname">Your nickname</label><input id="nickname" maxlength="20" placeholder="e.g. Alex">
+<div class="grid">
+<div class="card"><h2>Create a room</h2><p class="small">Start a listening hangout and share the code.</p><button id="createBtn" style="width:100%">Create room</button></div>
+<div class="card"><h2>Join a room</h2><label for="joinCode">Room code</label><input id="joinCode" maxlength="6" placeholder="ABC123" autocapitalize="characters"><button id="joinBtn" style="width:100%;margin-top:10px">Join room</button></div>
+</div>
+<div id="setupMsg" class="status" style="margin-top:12px">Connecting to room service…</div>
+</section>
+
+<section id="room" class="hidden">
+<div class="card">
+<div class="row" style="justify-content:space-between"><div><span class="pill">LIVE ROOM</span><h2 id="roomTitle" style="margin-top:9px">Your room</h2></div><button class="secondary" id="leaveBtn">Leave</button></div>
+<div class="small">Share this code or invite link:</div><div class="row" style="margin-top:5px"><div class="roomcode" id="roomCodeText">------</div><button class="secondary" id="copyBtn">Copy invite</button></div>
+<div class="small" id="inviteText" style="overflow-wrap:anywhere;margin-top:5px"></div>
+<hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
+<div class="small">People in this room</div><div id="players" class="players" style="margin-top:8px"></div>
+</div>
+<div class="grid">
+<div class="card">
+<h2>🎵 Shared Spotify track</h2>
+<p class="small">Paste a Spotify track, album, or playlist link. Everyone sees the same selection. For now, each person presses play in their own Spotify embed; synchronized playback needs Spotify account/API integration.</p>
+<label for="spotifyUrl">Spotify URL</label><input id="spotifyUrl" placeholder="https://open.spotify.com/track/...">
+<button id="setMusicBtn" style="width:100%;margin-top:10px">Share music</button>
+<div id="musicPlayer"></div><div id="musicStatus" class="small" style="margin-top:8px"></div>
+</div>
+<div class="card">
+<h2>🎮 Mini game: Quick Guess</h2>
+<p class="small">Room host picks a secret number from 1 to 20. Everyone can guess. Try to get closest!</p>
+<div class="gamebox">
+<div id="gameMessage">Waiting for a round to start.</div>
+<div class="row" style="margin-top:10px"><input id="guessInput" type="number" min="1" max="20" placeholder="1–20"><button id="guessBtn">Guess</button></div>
+<button id="startGameBtn" class="secondary" style="width:100%;margin-top:10px">Start new round (host)</button>
+<div id="guessResults" class="small" style="margin-top:10px"></div>
+</div>
+</div>
+</div>
+<div class="card">
+<h2>💬 Room chat</h2>
+<div id="chatMessages" style="max-height:220px;overflow:auto;display:flex;flex-direction:column;gap:8px;margin-bottom:12px"></div>
+<div class="row"><input id="chatInput" maxlength="300" placeholder="Say something nice…"><button id="sendChatBtn">Send</button></div>
+</div>
+</section>
+<div class="footer">TuneRoom prototype • Use a trusted Firebase project for real-time rooms.</div>
+</main>
+<script>
+// 1) Create a Firebase project at https://console.firebase.google.com/
+// 2) Add a Web App, copy its config below, enable Realtime Database.
+// 3) For a quick prototype, set database rules to authenticated access before public launch.
+//    Do NOT launch with open read/write database rules.
+const firebaseConfig = {
+  apiKey: "PASTE_YOUR_FIREBASE_API_KEY",
+  authDomain: "PASTE_YOUR_PROJECT.firebaseapp.com",
+  databaseURL: "https://PASTE_YOUR_PROJECT-default-rtdb.firebaseio.com",
+  projectId: "PASTE_YOUR_PROJECT",
+  appId: "PASTE_YOUR_APP_ID"
+};
+
+let db=null, roomId=null, nickname='', isHost=false, roomRef=null, listeners=[], currentRoom=null;
+const $=id=>document.getElementById(id);
+function setSetupMsg(msg, cls=''){ $('setupMsg').textContent=msg; $('setupMsg').className='status '+cls; }
+function serviceReady(){return db && !firebaseConfig.apiKey.startsWith('PASTE_') && !firebaseConfig.databaseURL.includes('PASTE_');}
+try { if(serviceReady()){firebase.initializeApp(firebaseConfig);db=firebase.database();setSetupMsg('Room service connected. Create or join a room.','success');} else {setSetupMsg('Setup needed: add your Firebase web config in this file to enable rooms across phones.');} } catch(e){setSetupMsg('Firebase setup error: '+e.message,'error');}
+function cleanName(s){return (s||'Guest').trim().slice(0,20)||'Guest';}
+function makeCode(){return Math.random().toString(36).slice(2,8).toUpperCase();}
+function requireReady(){if(!serviceReady()){setSetupMsg('First connect Firebase using the setup notes in the code. Your rooms cannot sync between phones until this is configured.','error');return false;}nickname=cleanName($('nickname').value);return true;}
+async function createRoom(){
+ if(!requireReady())return;
+ let code=makeCode(); let ref=db.ref('rooms/'+code);
+ try {let snap=await ref.get();while(snap.exists()){code=makeCode();ref=db.ref('rooms/'+code);snap=await ref.get();}
+ const secret=Math.floor(Math.random()*20)+1;
+ await ref.set({createdAt:Date.now(),host:nickname,players:{[safeKey(nickname)]:{name:nickname,joinedAt:Date.now()}},musicUrl:'',game:{active:false,secret:secret,round:0,guesses:{}}});
+ isHost=true; enterRoom(code);
+ }catch(e){setSetupMsg('Could not create room: '+e.message,'error');}
+}
+function safeKey(s){return s.replace(/[.#$/\[\]]/g,'_')+'_'+Math.random().toString(36).slice(2,6);}
+async function joinRoom(){
+ if(!requireReady())return;const code=$('joinCode').value.trim().toUpperCase();if(!/^[A-Z0-9]{6}$/.test(code)){setSetupMsg('Enter a 6-character room code.','error');return;}
+ try{const ref=db.ref('rooms/'+code),snap=await ref.get();if(!snap.exists()){setSetupMsg('Room not found. Check the code and try again.','error');return;}
+ const key=safeKey(nickname);await ref.child('players/'+key).set({name:nickname,joinedAt:Date.now()});isHost=false;enterRoom(code);
+ }catch(e){setSetupMsg('Could not join room: '+e.message,'error');}
+}
+function enterRoom(code){
+ roomId=code;roomRef=db.ref('rooms/'+code);$('setup').classList.add('hidden');$('room').classList.remove('hidden');$('roomCodeText').textContent=code;$('roomTitle').textContent='Room '+code;
+ const invite=location.href.split('#')[0]+'#'+code;$('inviteText').textContent=invite;
+ $('startGameBtn').disabled=!isHost;
+ $('startGameBtn').textContent=isHost?'Start new round (host)':'Only the host can start a round';
+ const roomListener=snap=>{currentRoom=snap.val();if(!currentRoom){leaveRoom(false);return;}renderRoom(currentRoom);};
+ roomRef.on('value',roomListener);listeners.push(()=>roomRef.off('value',roomListener));
+ const chatRef=roomRef.child('chat');const chatListener=snap=>renderChat(snap.val()||{});chatRef.limitToLast(60).on('value',chatListener);listeners.push(()=>chatRef.off('value',chatListener));
+}
+function renderRoom(r){
+ const players=r.players||{};$('players').innerHTML=Object.values(players).map(p=>'<span class="player">🙂 '+escapeHtml(p.name||'Guest')+'</span>').join('')||'<span class="small">No one yet</span>';
+ const url=r.musicUrl||'';const old=$('musicPlayer').dataset.url||'';
+ if(url!==old){$('musicPlayer').dataset.url=url;$('musicPlayer').innerHTML='';$('musicStatus').textContent='';
+  const id=parseSpotify(url);
+  if(id){const iframe=document.createElement('iframe');iframe.className='spotify';iframe.allow='autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture';iframe.loading='lazy';iframe.src='https://open.spotify.com/embed/'+id.type+'/'+id.id+'?utm_source=generator&theme=0';$('musicPlayer').appendChild(iframe);$('musicStatus').textContent='Shared by the room. Press play in the player.';}
+  else if(url){$('musicStatus').textContent='That link does not look like a supported Spotify track, album, or playlist URL.';}
+ }
+ const g=r.game||{};$('gameMessage').textContent=g.active?'Round '+g.round+' is live! Guess a number from 1–20.':'Waiting for the host to start a round.';
+ const guesses=g.guesses||{};const entries=Object.values(guesses);
+ $('guessResults').innerHTML=entries.map(x=>escapeHtml(x.name)+': <b>'+x.value+'</b>').join('<br>')||'No guesses yet.';
+ $('startGameBtn').disabled=!isHost;
+}
+function parseSpotify(url){try{const u=new URL(url);if(!['open.spotify.com','www.open.spotify.com'].includes(u.hostname))return null;const parts=u.pathname.split('/').filter(Boolean);if(parts.length>=2&&['track','album','playlist','episode','show'].includes(parts[0]))return {type:parts[0],id:parts[1]};}catch(e){}return null;}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+$('createBtn').onclick=createRoom;$('joinBtn').onclick=joinRoom;
+$('copyBtn').onclick=async()=>{const link=location.href.split('#')[0]+'#'+roomId;try{await navigator.clipboard.writeText(link);$('copyBtn').textContent='Copied!';}catch(e){prompt('Copy this invite link:',link);}};
+$('setMusicBtn').onclick=async()=>{const url=$('spotifyUrl').value.trim();if(!parseSpotify(url)){ $('musicStatus').textContent='Paste a valid Spotify track, album, or playlist link.';return;}await roomRef.update({musicUrl:url});};
+$('startGameBtn').onclick=async()=>{if(!isHost)return;const r=currentRoom||{};await roomRef.child('game').set({active:true,secret:Math.floor(Math.random()*20)+1,round:((r.game||{}).round||0)+1,guesses:{}});};
+$('guessBtn').onclick=async()=>{if(!roomRef||!currentRoom?.game?.active)return;const n=Number($('guessInput').value);if(!Number.isInteger(n)||n<1||n>20){$('guessResults').textContent='Choose a whole number from 1 to 20.';return;}const key=safeKey(nickname);const g=currentRoom.game;const result={name:nickname,value:n,at:Date.now()};if(n===g.secret)result.value=n+' 🎉 Correct!';await roomRef.child('game/guesses/'+key).set(result);$('guessInput').value='';};
+$('sendChatBtn').onclick=sendChat;$('chatInput').addEventListener('keydown',e=>{if(e.key==='Enter')sendChat();});
+async function sendChat(){if(!roomRef)return;const msg=$('chatInput').value.trim();if(!msg)return;$('chatInput').value='';await roomRef.child('chat').push({name:nickname,text:msg,at:Date.now()});}
+function renderChat(data){const arr=Object.values(data).sort((a,b)=>(a.at||0)-(b.at||0));$('chatMessages').innerHTML=arr.map(m=>'<div><b>'+escapeHtml(m.name||'Guest')+'</b> <span class="small">'+new Date(m.at||Date.now()).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+'</span><div>'+escapeHtml(m.text||'')+'</div></div>').join('');$('chatMessages').scrollTop=$('chatMessages').scrollHeight;}
+async function leaveRoom(removePlayer=true){listeners.forEach(fn=>fn());listeners=[];if(removePlayer&&roomRef&&nickname){try{const snap=await roomRef.child('players').get();if(snap.exists())for(const [k,p] of Object.entries(snap.val()))if(p.name===nickname)await roomRef.child('players/'+k).remove();}catch(e){}}
+ roomId=null;roomRef=null;currentRoom=null;$('room').classList.add('hidden');$('setup').classList.remove('hidden');}
+$('leaveBtn').onclick=()=>leaveRoom(true);
+window.addEventListener('load',()=>{const code=location.hash.slice(1).toUpperCase();if(code&&/^[A-Z0-9]{6}$/.test(code))$('joinCode').value=code;});
+</script>
+</body></html>

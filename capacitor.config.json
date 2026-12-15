@@ -1,0 +1,6 @@
+{
+  "appId": "com.tuneroom.app",
+  "appName": "TuneRoom",
+  "webDir": "www",
+  "bundledWebRuntime": false
+}
